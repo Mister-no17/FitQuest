@@ -1,4 +1,6 @@
 .nutrition-pulse{display:grid;gap:14px}
+.nutrition-pulse-open{cursor:pointer}
+.nutrition-pulse-open:focus-visible,.nutrition-week-day:focus-visible{outline:3px solid var(--violet);outline-offset:2px}
 .nutrition-pulse .section-title{margin:0}
 .nutrition-pulse .section-title small{color:var(--muted)}
 .nutrition-goal{display:grid;gap:6px}
@@ -13,10 +15,14 @@
 .nutrition-goal p{font-size:12px;color:var(--muted);margin:0}
 .nutrition-pulse>.helper{font-size:11px}
 .nutrition-week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.nutrition-week-day{text-align:center;min-width:0}
+.nutrition-week-day{text-align:center;min-width:0;border:1px solid transparent;border-radius:10px;background:transparent;padding:4px 1px;cursor:pointer;color:inherit}
+.nutrition-week-day[aria-pressed="true"]{border-color:var(--violet);background:var(--surface-2)}
 .nutrition-week-day small{display:block;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden}
 .nutrition-week-bars{height:90px;display:flex;align-items:flex-end;justify-content:center;gap:3px;margin:6px 0;border-bottom:1px solid var(--line)}
 .nutrition-week-bars>span{width:12px;height:100%;display:flex;align-items:flex-end;background:var(--surface-2);border-radius:4px 4px 0 0}
 .nutrition-week-bars i{display:block;width:100%;background:var(--violet);border-radius:4px 4px 0 0}
 .nutrition-week-bars>span+span i{background:var(--green)}
 .nutrition-week .helper{font-size:11px;margin:12px 0 0}
+.food-day-row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
+.food-day-row div{display:grid;gap:2px}.food-day-row small{color:var(--muted)}.food-day-row span{text-align:right;white-space:nowrap}
+.energy-balance{display:grid;gap:12px}.energy-balance .section-title{margin:0}.energy-balance-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.energy-balance-grid>div{background:var(--surface-2);border-radius:12px;padding:12px 8px;display:grid;gap:5px}.energy-balance-grid small{font-size:11px;color:var(--muted)}.energy-balance-grid b{font-size:18px}.energy-balance-grid b small{font-size:10px}.energy-balance .helper{margin:0}

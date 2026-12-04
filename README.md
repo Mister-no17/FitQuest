@@ -1,6 +1,6 @@
 # FitQuest
 
-Private, single-user adaptive fitness trainer. The local-first app implements a deterministic training system: a complete 30-day anchor-and-rotation plan, readiness scoring, exercise-specific load estimation, set-by-set autoregulation, recovery and pain safeguards, a guided muscle-specific post-workout cooldown, daily offline meditation with history and streaks, optional Spotify App Remote playlist control, expected-versus-performed workout energy ranges, plan history, XP, measurements, activity, manual nutrition, weekly review, workout history, backup/import, Android packaging, and light/dark modes. Every catalog exercise includes both a looping movement demonstration and a selected YouTube technique guide.
+Private, single-user adaptive fitness trainer. The local-first app implements a deterministic training system: a complete 30-day anchor-and-rotation plan, readiness scoring, exercise-specific load estimation, set-by-set autoregulation, recovery and pain safeguards, a guided muscle-specific post-workout cooldown, daily offline meditation with history and streaks, optional Spotify App Remote playlist control, expected-versus-performed workout energy ranges, plan history, XP, measurements, activity, manual nutrition, Health Connect activity import, date-range PDF reports, weekly review, workout history, backup/import, Android packaging, and light/dark modes. Every catalog exercise includes both a looping movement demonstration and a selected YouTube technique guide.
 
 ## Run
 
@@ -24,19 +24,12 @@ npm run build
 - Asia/Kolkata local-date keys, injected dates in engine tests
 - Plan versions remain separate from actual workout records
 - Manual meal estimates retain source and confidence instead of pretending to be exact
-- Export/import uses a validated versioned JSON schema and stable record IDs
-- The optional AI instructor calls Groq directly; no FitQuest server exists
-- The Android app stores the user-supplied Groq key with Android Keystore and excludes it from backups
-
-## Optional AI instructor
-
-The AI instructor is deliberately non-essential. The local rules remain authoritative for training loads, readiness, pain safeguards, and plan adaptation. Before every AI request, FitQuest shows an item-by-item context picker. The user can choose recommended records, any other records, no records, or one-time information, then inspect the exact JSON payload before sending it once. A local receipt records which fitness records were shared; the API key is never placed in that payload.
-
-The fixed hosted model is Groq's `openai/gpt-oss-20b`. A local scope gate blocks obvious unrelated requests, while a strict response schema restricts displayed answers to training, recovery, nutrition, exercise form, and fitness progress. This reduces misuse but cannot make a probabilistic model infallible.
+- Date-range PDF reports show daily records; export/import uses a validated versioned JSON backup and stable record IDs
+- The training coach is a local rule engine; no AI coach or FitQuest server is used
 
 ## Android package
 
-The Capacitor wrapper targets Android 7.0 (API 24) or newer. Build it with:
+The Capacitor wrapper targets Android 8.0 (API 26) or newer. Build it with:
 
 ```bash
 npm run native:sync
@@ -44,7 +37,7 @@ cd android
 gradlew.bat assembleDebug testDebugUnitTest
 ```
 
-The installable APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. The repository never contains a Groq key, signing password, exported health backup, or local SDK.
+The installable APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. The repository never contains a signing password, exported health backup, or local SDK.
 
 ## Exercise guidance
 
@@ -54,12 +47,16 @@ Android updates keep the same `app.fitquest.personal` application ID, HTTPS Capa
 
 Earned XP is shown immediately in a brief on-screen message with the reason and new total. The header shows the saved total on every screen, and the dashboard shows recent awards.
 
+Saved check-ins can be edited before a workout starts; changing available time recalculates that day's plan. Tapping a nutrition chart day opens its food log. On Android, the dashboard can read active calories, steps, and recorded walking sessions from Health Connect after permission. In Google Fit, enable **Profile → Settings → Health Connect → Sync Fit with Health Connect** first. Imported activity is kept separately from manual entries. The dashboard shows eaten calories, active calories burned, and their arithmetic difference; that difference is not a calorie deficit. Health Connect may include gym activity, so its energy is not added to FitQuest's gym estimate.
+
+Training now keeps the next unfinished strength session in a queue. A missed or explicitly moved session appears on the next gym day, including a day originally labeled rest. A finished partial workout with at least one completed working set advances the queue; a session with no completed work does not. The exercise list is visible before check-in, but starting a set requires today's check-in. Past dates distinguish confirmed missed, moved, and alternate workouts from days with no log; the app does not infer a no-show from missing records. The AI coach screen and network requests were removed. Existing AI exchange records remain in backups and reports, and the stored API key is cleared on startup.
+
 The first campaign is fixed to 21 Nov–20 Dec 2026. Starting weight is stored as a profile estimate—not an observation—and waist stays unknown until measured.
 
 ## Current limits
 
 The local rule engine owns progression, recovery, schedule changes, set-by-set decisions and safety constraints. It uses only recorded observations, provides reasons and confidence, and does not invent missing measurements.
 
-Cloud sync and verified wearable ingestion are intentionally absent. Browser reminder delivery is best-effort and platform-dependent. The service worker caches the application shell after a production visit. Exported JSON backups contain private health records and are not independently encrypted. ExerciseDB demonstrations and YouTube guides require internet; all training logic and saved records remain usable without them. Groq availability and free-tier limits are controlled by Groq and can change.
+Cloud sync is intentionally absent. Health Connect import depends on Google Fit sharing data, Android permissions, and the provider's 30-day history limit. The integration has been built but needs verification on the owner's phone with their Google Fit data. Browser reminder delivery is best-effort and platform-dependent. The service worker caches the application shell after a production visit. Exported PDF reports and JSON backups contain private health records and are not independently encrypted. ExerciseDB demonstrations and YouTube guides require internet; all training logic and saved records remain usable without them. The former AI coach has been removed; its stored key is cleared on app startup while historical coach exchanges remain available in exports.
 
 FitQuest supports consistent decisions and logging; it cannot guarantee a body-composition, strength, medical, or attendance outcome in 30 days.

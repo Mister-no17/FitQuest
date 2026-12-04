@@ -1,10 +1,10 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Profile, Campaign, PlanVersion, Workout, CheckIn, XPEvent, AppSettings, MetricObservation, ActivityObservation, Meal, MeditationSession, TrainerExchange } from '../domain/types'
+import type { Profile, Campaign, PlanVersion, Workout, CheckIn, XPEvent, AppSettings, MetricObservation, ActivityObservation, HealthWalk, Meal, MeditationSession, TrainerExchange, DayDecision } from '../domain/types'
 import { initialPlan } from '../domain/engine'
 import { completeCampaignSessions, migratePlanForGymEquipment } from '../domain/catalog'
 
 export class FitQuestDB extends Dexie {
-  profiles!:EntityTable<Profile,'id'>; campaigns!:EntityTable<Campaign,'id'>; plans!:EntityTable<PlanVersion,'id'>; workouts!:EntityTable<Workout,'id'>; checkIns!:EntityTable<CheckIn,'id'>; xpEvents!:EntityTable<XPEvent,'id'>; settings!:EntityTable<AppSettings,'id'>; metrics!:EntityTable<MetricObservation,'id'>; activities!:EntityTable<ActivityObservation,'id'>; meals!:EntityTable<Meal,'id'>; meditationSessions!:EntityTable<MeditationSession,'id'>; trainerExchanges!:EntityTable<TrainerExchange,'id'>
+  profiles!:EntityTable<Profile,'id'>; campaigns!:EntityTable<Campaign,'id'>; plans!:EntityTable<PlanVersion,'id'>; workouts!:EntityTable<Workout,'id'>; checkIns!:EntityTable<CheckIn,'id'>; dayDecisions!:EntityTable<DayDecision,'id'>; xpEvents!:EntityTable<XPEvent,'id'>; settings!:EntityTable<AppSettings,'id'>; metrics!:EntityTable<MetricObservation,'id'>; activities!:EntityTable<ActivityObservation,'id'>; healthWalks!:EntityTable<HealthWalk,'id'>; meals!:EntityTable<Meal,'id'>; meditationSessions!:EntityTable<MeditationSession,'id'>; trainerExchanges!:EntityTable<TrainerExchange,'id'>
   constructor(name='fitquest'){
     super(name)
     this.version(1).stores({profiles:'id',campaigns:'id',plans:'id,createdAt',workouts:'id,localDate,planSessionId',checkIns:'id,localDate',xpEvents:'id,&key,localDate',settings:'id'})
@@ -13,9 +13,20 @@ export class FitQuestDB extends Dexie {
     this.version(3).stores({profiles:'id',campaigns:'id',plans:'id,createdAt',workouts:'id,localDate,planSessionId',checkIns:'id,localDate',xpEvents:'id,&key,localDate',settings:'id',metrics:'id,localDate,type,[type+localDate]',activities:'id,localDate',meals:'id,localDate,createdAt',trainerExchanges:'id,createdAt'})
       .upgrade(async tx=>{const settings=await tx.table('settings').get('settings');if(settings)await tx.table('settings').put({...settings,aiEnabled:false,aiModel:'openai/gpt-oss-20b'})})
     this.version(4).stores({profiles:'id',campaigns:'id',plans:'id,createdAt',workouts:'id,localDate,planSessionId',checkIns:'id,localDate',xpEvents:'id,&key,localDate',settings:'id',metrics:'id,localDate,type,[type+localDate]',activities:'id,localDate',meals:'id,localDate,createdAt',meditationSessions:'id,localDate,state,[localDate+state]',trainerExchanges:'id,createdAt'})
+    this.version(5).stores({profiles:'id',campaigns:'id',plans:'id,createdAt',workouts:'id,localDate,planSessionId',checkIns:'id,localDate',xpEvents:'id,&key,localDate',settings:'id',metrics:'id,localDate,type,[type+localDate]',activities:'id,localDate',healthWalks:'id,localDate,startedAt',meals:'id,localDate,createdAt',meditationSessions:'id,localDate,state,[localDate+state]',trainerExchanges:'id,createdAt'})
+    this.version(6).stores({profiles:'id',campaigns:'id',plans:'id,createdAt',workouts:'id,localDate,planSessionId',checkIns:'id,localDate',dayDecisions:'id,localDate,kind',xpEvents:'id,&key,localDate',settings:'id',metrics:'id,localDate,type,[type+localDate]',activities:'id,localDate',healthWalks:'id,localDate,startedAt',meals:'id,localDate,createdAt',meditationSessions:'id,localDate,state,[localDate+state]',trainerExchanges:'id,createdAt'})
   }
 }
 export const db=new FitQuestDB()
+export async function saveCheckIn(checkIn:CheckIn,store:FitQuestDB=db){
+  await store.transaction('rw',[store.checkIns,store.metrics,store.workouts],async()=>{
+    if(await store.workouts.where('localDate').equals(checkIn.localDate).count())throw new Error('This workout has already started. Its check-in can no longer be edited.')
+    await store.checkIns.put(checkIn)
+    const id=`metric-weight-${checkIn.localDate}-checkin`
+    if(checkIn.weightKg!==null)await store.metrics.put({id,localDate:checkIn.localDate,createdAt:checkIn.updatedAt??checkIn.createdAt,type:'weight',value:checkIn.weightKg,unit:'kg',source:'manual',notes:'Daily check-in'})
+    else await store.metrics.delete(id)
+  })
+}
 export async function seedDatabase(nowIso:string){
   await db.transaction('rw',[db.profiles,db.campaigns,db.plans,db.workouts,db.settings],async()=>{
     if(!(await db.profiles.count())){

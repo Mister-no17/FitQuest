@@ -12,7 +12,7 @@ export interface Exercise {
 }
 export interface Prescription { exerciseId:string; sets:number; targetReps:number; loadKg:number|null; loadBasis:'each'|'total'|'bodyweight'|null; restSec:number; role?:'anchor'|'rotation'; selectionReason?:string }
 export interface PlannedSession {
-  id:string; localDate:string; title:string; kind:'strength'|'cardio'|'recovery'|'rest'; muscles:Muscle[]; durationMin:number; prescriptions:Prescription[]; cardio?:string; state:SessionState; rationale:string[]; sourceSeedDay?:number
+  id:string; localDate:string; title:string; kind:'strength'|'cardio'|'recovery'|'rest'; muscles:Muscle[]; durationMin:number; prescriptions:Prescription[]; cardio?:string; state:SessionState; rationale:string[]; sourceSeedDay?:number; sourceSessionId?:string; deferredFrom?:string
 }
 export interface PlanVersion { id:string; createdAt:string; trigger:string; previousId?:string; sessions:PlannedSession[]; explanations:string[] }
 export type SetKind = 'calibration'|'warmup'|'working'|'backoff'
@@ -25,12 +25,14 @@ export interface WorkoutEnergyEstimate {
 }
 export interface CooldownStepLog { id:string; state:'pending'|'completed'|'skipped'; completedAt?:string }
 export interface CooldownLog { startedAt:string; completedAt?:string; steps:CooldownStepLog[] }
-export interface Workout { id:string; planSessionId?:string; localDate:string; startedAt:string; endedAt?:string; restUntil?:string; state:'in_progress'|'completed'|'partial'; actualSets:ActualSet[]; notes:string; difficulty?:number; energyEstimate?:WorkoutEnergyEstimate; cooldown?:CooldownLog }
-export interface CheckIn { id:string; localDate:string; createdAt:string; sleepHours:number|null; energy:number|null; fatigue:number|null; soreness:Partial<Record<Muscle,number>>; pain:boolean; painMuscles:Muscle[]; availableMinutes:number|null; unavailableReason?:'travel'|'illness'|'schedule'|null; weightKg:number|null; notes:string }
+export interface Workout { id:string; planSessionId?:string; sourceSessionId?:string; localDate:string; startedAt:string; endedAt?:string; restUntil?:string; state:'in_progress'|'completed'|'partial'; actualSets:ActualSet[]; notes:string; difficulty?:number; energyEstimate?:WorkoutEnergyEstimate; cooldown?:CooldownLog }
+export interface DayDecision { id:string; localDate:string; createdAt:string; kind:'missed'|'deferred'|'trained_other'; notes:string; durationMin:number|null; checkInMissing:boolean; source?:'manual'|'check_in' }
+export interface CheckIn { id:string; localDate:string; createdAt:string; updatedAt?:string; sleepHours:number|null; energy:number|null; fatigue:number|null; soreness:Partial<Record<Muscle,number>>; pain:boolean; painMuscles:Muscle[]; availableMinutes:number|null; unavailableReason?:'travel'|'illness'|'schedule'|null; weightKg:number|null; notes:string }
 export interface XPEvent { id:string; localDate:string; key:string; amount:number; reason:string }
 export type MetricType = 'weight'|'waist'|'chest'|'shoulders'|'body_fat'
 export interface MetricObservation { id:string; localDate:string; createdAt:string; type:MetricType; value:number; unit:'kg'|'cm'|'percent'; source:'manual'|'imported'; notes:string }
-export interface ActivityObservation { id:string; localDate:string; createdAt:string; steps:number|null; waterMl:number|null; source:'manual'|'imported'; notes:string }
+export interface ActivityObservation { id:string; localDate:string; createdAt:string; steps:number|null; waterMl:number|null; activeCaloriesBurned?:number|null; source:'manual'|'imported'; notes:string }
+export interface HealthWalk { id:string; localDate:string; startedAt:string; endedAt:string; durationSeconds:number; distanceMeters:number|null; caloriesBurned:number|null; source:string }
 export interface Meal { id:string; localDate:string; createdAt:string; name:string; portion:string; calories:number|null; proteinG:number|null; carbsG:number|null; fatG:number|null; source:'manual_estimate'|'label'|'database'; confidence:'low'|'medium'|'high'; notes:string }
 export interface MeditationSession { id:string; localDate:string; startedAt:string; endedAt?:string; targetSeconds:number; completedSeconds:number; state:'in_progress'|'partial'|'completed'; source:'manual'|'post_workout'|'rest_day'; audio:'silent'|'spotify' }
 export interface AppSettings { id:'settings'; theme:'light'|'dark'|'system'; notificationsEnabled:boolean; workoutReminder:string|null; quietStart:string; quietEnd:string; units:'metric'; aiEnabled?:boolean; aiModel?:'openai/gpt-oss-20b'; spotifyMeditationPlaylist?:string; spotifyWorkoutPlaylist?:string }

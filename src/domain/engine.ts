@@ -1,4 +1,4 @@
-import { addDays } from './dates'
+import { addDays, CAMPAIGN_END } from './dates'
 import { campaignSessions, completeCampaignSessions, exerciseById, substitutionPools } from './catalog'
 import type { ActualSet, CheckIn, Muscle, PlannedSession, PlanVersion, Workout } from './types'
 
@@ -58,13 +58,13 @@ function fitStrengthToTime(session:PlannedSession,minutes:number){
 }
 
 export function adaptPlan(input:EngineInput):PlanVersion{
-  const sessions=cloneSessions(completeCampaignSessions(input.current.sessions)),explanations:string[]=[]
+  const sessions=cloneSessions([...completeCampaignSessions(input.current.sessions),...input.current.sessions.filter(s=>s.localDate>CAMPAIGN_END)]),explanations:string[]=[]
   input.workouts.forEach(workout=>{const planned=sessions.find(s=>s.id===workout.planSessionId);if(planned)planned.state=workout.state})
   const check=input.checkIns.find(c=>c.localDate===input.today),todayWorkout=input.workouts.find(w=>w.localDate===input.today)
   let todaySession=sessions.find(s=>s.localDate===input.today)
   if(todaySession&&todayWorkout?.state==='in_progress')return input.current
   // Rebuild an untouched day from its seed so editing a check-in can restore removed exercises.
-  if(todaySession&&!todayWorkout){const seed=campaignSessions.find(s=>s.localDate===input.today);if(seed){const index=sessions.indexOf(todaySession);sessions[index]={...seed,prescriptions:seed.prescriptions.map(p=>({...p})),rationale:[...seed.rationale],muscles:[...seed.muscles]};todaySession=sessions[index]}}
+  if(todaySession&&!todayWorkout){const sourceSessionId=todaySession.sourceSessionId,seed=sourceSessionId?campaignSessions.find(s=>s.id===sourceSessionId):campaignSessions.find(s=>s.localDate===input.today);if(seed){const index=sessions.indexOf(todaySession);sessions[index]={...seed,id:todaySession.id,localDate:input.today,sourceSessionId:todaySession.sourceSessionId,deferredFrom:todaySession.deferredFrom,prescriptions:seed.prescriptions.map(p=>({...p})),rationale:[...(todaySession.deferredFrom?[`Carried from ${todaySession.deferredFrom}: finish this session before advancing`]:[]),...seed.rationale],muscles:[...seed.muscles]};todaySession=sessions[index]}}
   const ready=readiness(check,input.checkIns.filter(c=>c.localDate<input.today).sort((a,b)=>a.localDate.localeCompare(b.localDate)))
 
   if(todaySession&&check){
@@ -93,8 +93,6 @@ export function adaptPlan(input:EngineInput):PlanVersion{
     if(overloaded.length){todaySession.prescriptions=todaySession.prescriptions.map(p=>exerciseById[p.exerciseId]?.primary.some(m=>overloaded.includes(m))?{...p,sets:1}:p);todaySession.rationale.push(`Weekly volume cap protected: ${overloaded.join(', ')}`);explanations.push('Recent completed volume prevented unnecessary extra sets')}
   }
 
-  const yesterday=addDays(input.today,-1),missed=sessions.find(s=>s.localDate===yesterday&&s.state==='missed'&&s.kind==='strength')
-  if(missed&&todaySession&&(todaySession.kind==='recovery'||todaySession.kind==='cardio')){const loadedYesterday=input.workouts.filter(w=>w.localDate===yesterday).some(w=>actualMuscles(w).size>0),painConflict=check?.painMuscles.some(m=>missed.muscles.includes(m));if(!loadedYesterday&&!painConflict&&ready.label!=='Recover'){const priorTitle=todaySession.title;todaySession.title=missed.title;todaySession.kind='strength';todaySession.muscles=[...missed.muscles];todaySession.prescriptions=missed.prescriptions.map(p=>({...p}));todaySession.durationMin=Math.min(missed.durationMin,check?.availableMinutes||missed.durationMin);todaySession.state='planned';todaySession.rationale=[`Moved from ${missed.localDate} after a confirmed miss`,`Replaced ${priorTitle}; no double session was added`];explanations.push(`Moved ${missed.title} to the next suitable slot and preserved recovery`)}}
   return {id:`plan-${input.nowIso}`,createdAt:input.nowIso,trigger:'rule_engine_v2',previousId:input.current.id,sessions,explanations:explanations.length?explanations:['No safety, recovery, scheduling, or progression change was needed']}
 }
 
