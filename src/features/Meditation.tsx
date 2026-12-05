@@ -13,7 +13,8 @@ import {
   TimerReset,
 } from "lucide-react";
 import { db } from "../data/db";
-import { displayDate } from "../domain/dates";
+import { addDays, displayDate } from "../domain/dates";
+import { Icon } from "./PrototypeScreens";
 import {
   DAILY_MEDITATION_SECONDS,
   meditationGoalMet,
@@ -194,117 +195,19 @@ export default function Meditation({
   );
   if (active) {
     const breathPhase =
-        elapsed % 10 < 4 ? "Breathe in gently" : "Breathe out slowly",
-      progress = Math.min(100, (elapsed / active.targetSeconds) * 100);
+        elapsed % 10 < 4 ? "Breathe in" : "Breathe out";
     return (
-      <div className="meditation-focus">
-        <div className="meditation-focus-inner">
-          <p className="eyebrow">DAILY MEDITATION</p>
-          <div
-            className={`breathing-orb ${elapsed % 10 < 4 ? "inhale" : "exhale"}`}
-            style={
-              { "--meditation-progress": `${progress}%` } as React.CSSProperties
-            }
-          >
-            <Brain />
-            <strong>{clock(remaining)}</strong>
-            <span>{breathPhase}</span>
-          </div>
-          <h1>Stay with this moment.</h1>
-          <p>
-            Let thoughts pass without judging them. Return gently to your
-            breathing whenever your attention wanders.
-          </p>
-          <button
-            className="meditation-end"
-            onClick={() => finish(active, elapsed, "partial")}
-          >
-            <Pause />
-            Finish early and save
-          </button>
-          <small>
-            Your progress is based on elapsed time, so briefly locking your
-            phone will not reset the session.
-          </small>
-        </div>
-      </div>
+      <main className="meditation-active">
+        <button className="close-meditation" onClick={() => finish(active, elapsed, "partial")}>End early</button>
+        <div className="breath-copy"><span>LET GO OF THE DAY</span><h1>{breathPhase}</h1></div>
+        <div className="breathing-orb"><span/><i/></div>
+        <strong className="timer">{clock(remaining)}</strong>
+        <p>Follow the rhythm of the orb</p>
+      </main>
     );
   }
   return (
-    <div className="page meditation-page">
-      <div className="page-head">
-        <button className="icon-btn" aria-label="Go back" onClick={onBack}>
-          <ArrowLeft />
-        </button>
-        <b>Meditation</b>
-        <span />
-      </div>
-      <section className={`meditation-hero ${goalMet ? "complete" : ""}`}>
-        <div className="meditation-symbol">
-          {goalMet ? <Check /> : <Brain />}
-        </div>
-        <p className="eyebrow">
-          {goalMet ? "TODAY COMPLETE" : "YOUR DAILY RESET"}
-        </p>
-        <h1>{goalMet ? "You made space today." : "Ten quiet minutes."}</h1>
-        <p>
-          {goalMet
-            ? `${Math.floor(completedToday / 60)} minutes recorded for ${displayDate(today)}.`
-            : "A simple session that works silently offline, with Spotify available as optional audio."}
-        </p>
-        <div className="meditation-audio-choice">
-          <button
-            className={audio === "silent" ? "selected" : ""}
-            onClick={() => setAudio("silent")}
-          >
-            <ShieldCheck />
-            Silent
-          </button>
-          <button
-            className={audio === "spotify" ? "selected" : ""}
-            disabled={!settings.spotifyMeditationPlaylist}
-            onClick={() => setAudio("spotify")}
-          >
-            <Headphones />
-            Spotify
-          </button>
-        </div>
-        <button
-          className="primary light"
-          disabled={spotifyBusy}
-          onClick={start}
-        >
-          <Play />
-          {spotifyBusy
-            ? "Connecting…"
-            : goalMet
-              ? "Meditate again"
-              : entrySource === "post_workout"
-                ? "Start after-workout meditation"
-                : "Start 10-minute meditation"}
-        </button>
-        {spotifyMessage && (
-          <small className="spotify-message">{spotifyMessage}</small>
-        )}
-      </section>
-      <div className="meditation-stats">
-        <article>
-          <Flame />
-          <strong>{stats.currentStreak}</strong>
-          <span>day streak</span>
-        </article>
-        <article>
-          <TimerReset />
-          <strong>{stats.sevenDayMinutes}</strong>
-          <span>minutes · 7 days</span>
-        </article>
-        <article>
-          <Sparkles />
-          <strong>{stats.totalSessions}</strong>
-          <span>sessions</span>
-        </article>
-      </div>
-      <section className="card meditation-method">
+    <div className="page mind-page meditation-page"><section className="page-intro"><span className="eyebrow muted">YOUR QUIET SPACE</span><h1>Come back to yourself.</h1><p>Ten minutes can change the shape of your day.</p></section><section className="meditation-card"><div className="orb-stage"><div className="large-orb"><span/></div><i className="orbit one"/><i className="orbit two"/></div><span className="eyebrow">10 MINUTE RESET</span><h2>Unwind & restore</h2><p>A gentle, silent practice to settle your body and clear your mind.</p><div className="mode-choice"><button className={audio==='silent'?'active':''} onClick={()=>setAudio('silent')}><Icon name="moon" size={17}/> Silent</button><button className={audio==='spotify'?'active':''} disabled={!settings.spotifyMeditationPlaylist} onClick={()=>setAudio('spotify')}><Icon name="spotify" size={17}/> Spotify</button></div><button className="meditate-start" onClick={start} disabled={spotifyBusy}><Icon name="play"/>{spotifyBusy?'Connecting…':goalMet?'Meditate again':entrySource==='post_workout'?'Start after-workout meditation':'Begin meditation'}</button>{spotifyMessage&&<p className="spotify-message" role="status">{spotifyMessage}</p>}</section><section className="streak-grid"><div className="streak-card warm"><Icon name="flame"/><strong>{stats.currentStreak}</strong><span>day streak</span></div><div className="streak-card lilac"><Icon name="spark"/><strong>{stats.longestStreak}</strong><span>best streak</span></div><div className="streak-card blue"><Icon name="clock"/><strong>{stats.sevenDayMinutes}</strong><span>minutes this week</span></div></section><section className="section-heading compact"><div><span className="eyebrow muted">LAST 7 DAYS</span><h2>Your mindful minutes</h2></div><span className="total-sessions">{stats.totalSessions} sessions total</span></section><section className="mind-chart">{Array.from({length:7},(_,i)=>addDays(today,i-6)).map((date,i)=>{const minutes=Math.floor(meditationSecondsForDate(sessions,date)/60);return <div key={date}><span className={date===today?'today':''} style={{height:`${Math.max(minutes*7,6)}px`}} title={`${displayDate(date)} · ${minutes} min`}/><b>{new Date(`${date}T12:00:00Z`).toLocaleDateString('en-IN',{weekday:'narrow',timeZone:'UTC'})}</b></div>})}</section>      <section className="card meditation-method">
         <div className="section-title">
           <span>
             <ShieldCheck />
