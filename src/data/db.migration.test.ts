@@ -9,6 +9,22 @@ const names:string[]=[]
 afterEach(async()=>{for(const name of names.splice(0))await Dexie.delete(name)})
 
 describe('on-device database upgrade',()=>{
+  it('restarts the saved plan once without deleting old phone data',async()=>{
+    names.push('fitquest')
+    await seedDatabase('2026-11-26T10:00:00.000Z')
+    await db.workouts.put({id:'nov26-set',planSessionId:'session-6',localDate:'2026-11-26',startedAt:'2026-11-26T10:00:00.000Z',state:'completed',actualSets:[],notes:'My real session'})
+    await db.checkIns.put({id:'nov26-check',localDate:'2026-11-26',createdAt:'2026-11-26T06:00:00.000Z',sleepHours:7,energy:3,fatigue:2,soreness:{},pain:false,painMuscles:[],availableMinutes:90,weightKg:null,notes:'Keep my note'})
+    await db.meals.put({id:'nov26-meal',localDate:'2026-11-26',createdAt:'2026-11-26T20:00:00.000Z',name:'Dinner',calories:500,proteinGrams:20} as never)
+    await seedDatabase('2026-12-06T08:00:00.000Z')
+    await seedDatabase('2026-12-06T08:00:01.000Z')
+    const restart=await db.plans.get('plan-restart_2026_12_08')
+    expect(restart?.sessions.find(s=>s.localDate==='2026-12-08')?.deferredFrom).toBe('2026-11-28')
+    expect((await db.plans.toArray()).filter(p=>p.trigger==='restart_2026_12_08')).toHaveLength(1)
+    expect((await db.workouts.get('nov26-set'))?.notes).toBe('My real session')
+    expect((await db.checkIns.get('nov26-check'))?.notes).toBe('Keep my note')
+    expect((await db.meals.get('nov26-meal'))?.name).toBe('Dinner')
+    db.close()
+  })
   it('edits the same check-in and weight reading until a workout starts',async()=>{
     const name=`fitquest-checkin-${crypto.randomUUID()}`;names.push(name)
     const store=new FitQuestDB(name);await store.open()
@@ -25,6 +41,7 @@ describe('on-device database upgrade',()=>{
   })
   it('does not credit Day 3 on a brand-new installation',async()=>{
     names.push('fitquest')
+    await db.open()
     await seedDatabase('2026-11-26T10:00:00.000Z')
     await seedDatabase('2026-11-26T10:00:01.000Z')
     expect((await db.profiles.get('owner'))?.day3AttestationMigrated).toBe(true)

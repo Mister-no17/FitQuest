@@ -2,6 +2,8 @@ import Dexie, { type EntityTable } from 'dexie'
 import type { Profile, Campaign, PlanVersion, Workout, CheckIn, XPEvent, AppSettings, MetricObservation, ActivityObservation, HealthWalk, Meal, MeditationSession, TrainerExchange, DayDecision } from '../domain/types'
 import { initialPlan } from '../domain/engine'
 import { completeCampaignSessions, migratePlanForGymEquipment } from '../domain/catalog'
+import { localDateFor } from '../domain/dates'
+import { isRestartPlan, restartAfterBreak } from '../domain/restart'
 
 export class FitQuestDB extends Dexie {
   profiles!:EntityTable<Profile,'id'>; campaigns!:EntityTable<Campaign,'id'>; plans!:EntityTable<PlanVersion,'id'>; workouts!:EntityTable<Workout,'id'>; checkIns!:EntityTable<CheckIn,'id'>; dayDecisions!:EntityTable<DayDecision,'id'>; xpEvents!:EntityTable<XPEvent,'id'>; settings!:EntityTable<AppSettings,'id'>; metrics!:EntityTable<MetricObservation,'id'>; activities!:EntityTable<ActivityObservation,'id'>; healthWalks!:EntityTable<HealthWalk,'id'>; meals!:EntityTable<Meal,'id'>; meditationSessions!:EntityTable<MeditationSession,'id'>; trainerExchanges!:EntityTable<TrainerExchange,'id'>
@@ -55,6 +57,13 @@ export async function seedDatabase(nowIso:string){
   })
   const owner=await db.profiles.get('owner')
   if(owner&&!owner.day3AttestationMigrated){await creditAttestedDayThree();await db.profiles.put({...owner,day3AttestationMigrated:true})}
+  if(localDateFor(new Date(nowIso))>='2026-12-06'){
+    const latest=await db.plans.orderBy('createdAt').last()
+    if(latest&&!isRestartPlan(latest)){
+      const createdAt=new Date(Math.max(Date.parse(nowIso),Date.parse(latest.createdAt)+1)).toISOString()
+      await db.plans.put(restartAfterBreak(latest,await db.workouts.toArray(),createdAt))
+    }
+  }
 }
 
 export async function creditAttestedDayThree(store:FitQuestDB=db){

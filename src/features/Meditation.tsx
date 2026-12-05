@@ -15,6 +15,7 @@ import {
 import { db } from "../data/db";
 import { addDays, displayDate } from "../domain/dates";
 import { Icon } from "./PrototypeScreens";
+import { BACK_EVENT } from "../navigation";
 import {
   DAILY_MEDITATION_SECONDS,
   meditationGoalMet,
@@ -91,6 +92,15 @@ export default function Meditation({
     await onChange();
     finishing.current = false;
   };
+  useEffect(() => {
+    if (!active) return;
+    const back = (event: Event) => {
+      event.preventDefault();
+      void finish(active, Math.max(1, Math.floor((Date.now() - new Date(active.startedAt).getTime()) / 1000)), "partial");
+    };
+    window.addEventListener(BACK_EVENT, back);
+    return () => window.removeEventListener(BACK_EVENT, back);
+  }, [active?.id]);
   useEffect(() => {
     if (!active) return;
     const update = () => {

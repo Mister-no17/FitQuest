@@ -1,5 +1,6 @@
 import { addDays, CAMPAIGN_END } from './dates'
 import { campaignSessions, completeCampaignSessions, exerciseById, substitutionPools } from './catalog'
+import { isRestartPlan, RESTART_DATE } from './restart'
 import type { ActualSet, CheckIn, Muscle, PlannedSession, PlanVersion, Workout } from './types'
 
 export interface EngineInput { today:string; current:PlanVersion; workouts:Workout[]; checkIns:CheckIn[]; nowIso:string }
@@ -58,13 +59,14 @@ function fitStrengthToTime(session:PlannedSession,minutes:number){
 }
 
 export function adaptPlan(input:EngineInput):PlanVersion{
-  const sessions=cloneSessions([...completeCampaignSessions(input.current.sessions),...input.current.sessions.filter(s=>s.localDate>CAMPAIGN_END)]),explanations:string[]=[]
+  const restarted=isRestartPlan(input.current)
+  const sessions=cloneSessions(restarted?input.current.sessions:[...completeCampaignSessions(input.current.sessions),...input.current.sessions.filter(s=>s.localDate>CAMPAIGN_END)]),explanations:string[]=[]
   input.workouts.forEach(workout=>{const planned=sessions.find(s=>s.id===workout.planSessionId);if(planned)planned.state=workout.state})
   const check=input.checkIns.find(c=>c.localDate===input.today),todayWorkout=input.workouts.find(w=>w.localDate===input.today)
   let todaySession=sessions.find(s=>s.localDate===input.today)
   if(todaySession&&todayWorkout?.state==='in_progress')return input.current
   // Rebuild an untouched day from its seed so editing a check-in can restore removed exercises.
-  if(todaySession&&!todayWorkout){const sourceSessionId=todaySession.sourceSessionId,seed=sourceSessionId?campaignSessions.find(s=>s.id===sourceSessionId):campaignSessions.find(s=>s.localDate===input.today);if(seed){const index=sessions.indexOf(todaySession);sessions[index]={...seed,id:todaySession.id,localDate:input.today,sourceSessionId:todaySession.sourceSessionId,deferredFrom:todaySession.deferredFrom,prescriptions:seed.prescriptions.map(p=>({...p})),rationale:[...(todaySession.deferredFrom?[`Carried from ${todaySession.deferredFrom}: finish this session before advancing`]:[]),...seed.rationale],muscles:[...seed.muscles]};todaySession=sessions[index]}}
+  if(todaySession&&!todayWorkout&&!(restarted&&input.today<RESTART_DATE)){const sourceSessionId=todaySession.sourceSessionId,seed=sourceSessionId?campaignSessions.find(s=>s.id===sourceSessionId):campaignSessions.find(s=>s.localDate===input.today);if(seed){const index=sessions.indexOf(todaySession);sessions[index]={...seed,id:todaySession.id,localDate:input.today,sourceSessionId:todaySession.sourceSessionId,deferredFrom:todaySession.deferredFrom,prescriptions:seed.prescriptions.map(p=>({...p})),rationale:[...(todaySession.deferredFrom?[`Carried from ${todaySession.deferredFrom}: finish this session before advancing`]:[]),...seed.rationale],muscles:[...seed.muscles]};todaySession=sessions[index]}}
   const ready=readiness(check,input.checkIns.filter(c=>c.localDate<input.today).sort((a,b)=>a.localDate.localeCompare(b.localDate)))
 
   if(todaySession&&check){
