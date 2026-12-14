@@ -67,35 +67,42 @@ export function adaptPlan(input:EngineInput):PlanVersion{
   if(todaySession&&todayWorkout?.state==='in_progress')return input.current
   // Rebuild an untouched day from its seed so editing a check-in can restore removed exercises.
   if(todaySession&&!todayWorkout&&!(restarted&&input.today<RESTART_DATE)){const sourceSessionId=todaySession.sourceSessionId,seed=sourceSessionId?campaignSessions.find(s=>s.id===sourceSessionId):campaignSessions.find(s=>s.localDate===input.today);if(seed){const index=sessions.indexOf(todaySession);sessions[index]={...seed,id:todaySession.id,localDate:input.today,sourceSessionId:todaySession.sourceSessionId,deferredFrom:todaySession.deferredFrom,prescriptions:seed.prescriptions.map(p=>({...p})),rationale:[...(todaySession.deferredFrom?[`Carried from ${todaySession.deferredFrom}: finish this session before advancing`]:[]),...seed.rationale],muscles:[...seed.muscles]};todaySession=sessions[index]}}
-  const ready=readiness(check,input.checkIns.filter(c=>c.localDate<input.today).sort((a,b)=>a.localDate.localeCompare(b.localDate)))
+  adaptSessionForDay(todaySession,input.today,check,input.checkIns,input.workouts,explanations)
 
-  if(todaySession&&check){
-    if(check.unavailableReason){todaySession.kind='recovery';todaySession.prescriptions=[];todaySession.durationMin=0;todaySession.state='active_recovery';todaySession.cardio=check.unavailableReason==='illness'?'No activity required; prioritize recovery':'Optional gentle movement only if it fits';todaySession.rationale.push(`Training removed because ${check.unavailableReason} was reported`);explanations.push(`Converted today to recovery for reported ${check.unavailableReason}`)}
-    if(check.pain&&todaySession.kind==='strength'){const affected=new Set(check.painMuscles),before=todaySession.prescriptions.length;todaySession.prescriptions=todaySession.prescriptions.filter(p=>{const e=exerciseById[p.exerciseId];return !e?.primary.some(m=>affected.has(m))&&!e?.secondary.some(m=>affected.has(m))});if(todaySession.prescriptions.length<before){todaySession.durationMin=Math.min(todaySession.durationMin,30);todaySession.rationale.push('Removed every movement directly or indirectly loading a painful area');explanations.push('Pain overrode the planned loading')}}
-    if(todaySession.kind==='strength'&&ready.label==='Recover'&&!check.pain){todaySession.kind='recovery';todaySession.prescriptions=[];todaySession.durationMin=20;todaySession.state='active_recovery';todaySession.cardio='Optional easy movement or mobility only; no performance target';todaySession.rationale.push('Multiple recovery signals were below the training threshold');explanations.push('Low readiness converted strength work to recovery')}
-    else if(todaySession.kind==='strength'&&ready.label==='Adjust'){todaySession.prescriptions=todaySession.prescriptions.map((p,i)=>({...p,sets:i<2?Math.max(1,Math.round(p.sets*ready.volumeMultiplier)):1,restSec:Math.round(p.restSec*1.15)}));todaySession.durationMin=Math.min(todaySession.durationMin,45);todaySession.rationale.push(`Readiness ${ready.score}%: reduced volume and increased rest`);explanations.push('Recovery signals reduced working volume without forcing inactivity')}
-    if(check.availableMinutes&&check.availableMinutes<todaySession.durationMin&&todaySession.kind==='strength'){fitStrengthToTime(todaySession,check.availableMinutes);explanations.push(`Focused session fitted to ${todaySession.durationMin} minutes`)}
+  return {id:`plan-${input.nowIso}`,createdAt:input.nowIso,trigger:'rule_engine_v2',previousId:input.current.id,sessions,explanations:explanations.length?explanations:['No safety, recovery, scheduling, or progression change was needed']}
+}
+
+/** Apply today's check-in, recovery, pain and history rules to one session (mutates it). */
+export function adaptSessionForDay(session:PlannedSession|undefined,today:string,check:CheckIn|undefined,checkIns:CheckIn[],workouts:Workout[],explanations:string[]=[]){
+  const ready=readiness(check,checkIns.filter(c=>c.localDate<today).sort((a,b)=>a.localDate.localeCompare(b.localDate)))
+
+  if(session&&check){
+    if(check.unavailableReason){session.kind='recovery';session.prescriptions=[];session.durationMin=0;session.state='active_recovery';session.cardio=check.unavailableReason==='illness'?'No activity required; prioritize recovery':'Optional gentle movement only if it fits';session.rationale.push(`Training removed because ${check.unavailableReason} was reported`);explanations.push(`Converted today to recovery for reported ${check.unavailableReason}`)}
+    if(check.pain&&session.kind==='strength'){const affected=new Set(check.painMuscles),before=session.prescriptions.length;session.prescriptions=session.prescriptions.filter(p=>{const e=exerciseById[p.exerciseId];return !e?.primary.some(m=>affected.has(m))&&!e?.secondary.some(m=>affected.has(m))});if(session.prescriptions.length<before){session.durationMin=Math.min(session.durationMin,30);session.rationale.push('Removed every movement directly or indirectly loading a painful area');explanations.push('Pain overrode the planned loading')}}
+    if(session.kind==='strength'&&ready.label==='Recover'&&!check.pain){session.kind='recovery';session.prescriptions=[];session.durationMin=20;session.state='active_recovery';session.cardio='Optional easy movement or mobility only; no performance target';session.rationale.push('Multiple recovery signals were below the training threshold');explanations.push('Low readiness converted strength work to recovery')}
+    else if(session.kind==='strength'&&ready.label==='Adjust'){session.prescriptions=session.prescriptions.map((p,i)=>({...p,sets:i<2?Math.max(1,Math.round(p.sets*ready.volumeMultiplier)):1,restSec:Math.round(p.restSec*1.15)}));session.durationMin=Math.min(session.durationMin,45);session.rationale.push(`Readiness ${ready.score}%: reduced volume and increased rest`);explanations.push('Recovery signals reduced working volume without forcing inactivity')}
+    if(check.availableMinutes&&check.availableMinutes<session.durationMin&&session.kind==='strength'){fitStrengthToTime(session,check.availableMinutes);explanations.push(`Focused session fitted to ${session.durationMin} minutes`)}
   }
 
-  if(todaySession?.kind==='strength'){
-    const yesterday=addDays(input.today,-1),recent=input.workouts.filter(w=>w.localDate>=addDays(input.today,-2)&&w.localDate<input.today),recentlyLoaded=new Set(recent.flatMap(w=>[...actualMuscles(w)])),overlap=todaySession.muscles.filter(m=>recentlyLoaded.has(m))
-    const occupied=new Set(todaySession.prescriptions.map(p=>p.exerciseId)),recentExerciseIds=new Set(recent.flatMap(w=>workingSets(w.actualSets).map(s=>s.exerciseId)))
-    todaySession.prescriptions=todaySession.prescriptions.map(p=>{
-      const history=input.workouts.filter(w=>w.state!=='in_progress').sort((a,b)=>a.localDate.localeCompare(b.localDate)).flatMap(w=>workingSets(w.actualSets).filter(s=>s.exerciseId===p.exerciseId)),latest=history.at(-1),recentBreakdowns=history.slice(-2).filter(s=>s.feedback==='form_broke').length
-      const trigger=latest?.feedback==='pain'?'pain was reported':recentBreakdowns>=2?'form broke on two recent exposures':p.role==='rotation'&&progressionAdvice(p.exerciseId,input.workouts).action==='deload'?'the rotating movement stalled across four exposures':null
+  if(session?.kind==='strength'){
+    const yesterday=addDays(today,-1),recent=workouts.filter(w=>w.localDate>=addDays(today,-2)&&w.localDate<today),recentlyLoaded=new Set(recent.flatMap(w=>[...actualMuscles(w)])),overlap=session.muscles.filter(m=>recentlyLoaded.has(m))
+    const occupied=new Set(session.prescriptions.map(p=>p.exerciseId)),recentExerciseIds=new Set(recent.flatMap(w=>workingSets(w.actualSets).map(s=>s.exerciseId)))
+    session.prescriptions=session.prescriptions.map(p=>{
+      const history=workouts.filter(w=>w.state!=='in_progress').sort((a,b)=>a.localDate.localeCompare(b.localDate)).flatMap(w=>workingSets(w.actualSets).filter(s=>s.exerciseId===p.exerciseId)),latest=history.at(-1),recentBreakdowns=history.slice(-2).filter(s=>s.feedback==='form_broke').length
+      const trigger=latest?.feedback==='pain'?'pain was reported':recentBreakdowns>=2?'form broke on two recent exposures':p.role==='rotation'&&progressionAdvice(p.exerciseId,workouts).action==='deload'?'the rotating movement stalled across four exposures':null
       if(!trigger)return p
       const replacement=(substitutionPools[p.exerciseId]||[]).find(id=>!occupied.has(id)&&!recentExerciseIds.has(id)&&exerciseById[id]?.availableInGym===true)
       if(!replacement)return p
       occupied.delete(p.exerciseId);occupied.add(replacement);explanations.push(`Replaced ${exerciseById[p.exerciseId]?.name} with ${exerciseById[replacement].name} because ${trigger}`)
       return {...p,exerciseId:replacement,targetReps:exerciseById[replacement].targetReps,restSec:exerciseById[replacement].restSec,loadKg:null,loadBasis:exerciseById[replacement].equipment==='Bodyweight'?'bodyweight':null,role:'rotation',selectionReason:`Substituted because ${trigger}; calibration starts the new movement`}
     })
-    if(overlap.length){todaySession.prescriptions=todaySession.prescriptions.map(p=>exerciseById[p.exerciseId]?.primary.some(m=>overlap.includes(m))?{...p,sets:Math.min(1,p.sets)}:p);todaySession.rationale.push(`Reduced repeat loading for ${overlap.join(', ')} trained in the last 48 hours`);explanations.push('Recent muscle exposure limited repeat volume')}
-    todaySession.prescriptions=todaySession.prescriptions.map(p=>{const advice=suggestLoad(p.exerciseId,input.workouts,p.targetReps,[],input.today,ready.targetRir);return {...p,loadKg:advice.action==='stop'?null:advice.loadKg,loadBasis:advice.loadKg===null?p.loadBasis:(input.workouts.flatMap(w=>w.actualSets).filter(s=>s.exerciseId===p.exerciseId&&s.loadBasis).at(-1)?.loadBasis??p.loadBasis)}})
-    const overloaded=todaySession.muscles.filter(m=>recentMuscleSets(input.workouts,m,addDays(input.today,-6),yesterday)>=10)
-    if(overloaded.length){todaySession.prescriptions=todaySession.prescriptions.map(p=>exerciseById[p.exerciseId]?.primary.some(m=>overloaded.includes(m))?{...p,sets:1}:p);todaySession.rationale.push(`Weekly volume cap protected: ${overloaded.join(', ')}`);explanations.push('Recent completed volume prevented unnecessary extra sets')}
+    if(overlap.length){session.prescriptions=session.prescriptions.map(p=>exerciseById[p.exerciseId]?.primary.some(m=>overlap.includes(m))?{...p,sets:Math.min(1,p.sets)}:p);session.rationale.push(`Reduced repeat loading for ${overlap.join(', ')} trained in the last 48 hours`);explanations.push('Recent muscle exposure limited repeat volume')}
+    session.prescriptions=session.prescriptions.map(p=>{const advice=suggestLoad(p.exerciseId,workouts,p.targetReps,[],today,ready.targetRir);return {...p,loadKg:advice.action==='stop'?null:advice.loadKg,loadBasis:advice.loadKg===null?p.loadBasis:(workouts.flatMap(w=>w.actualSets).filter(s=>s.exerciseId===p.exerciseId&&s.loadBasis).at(-1)?.loadBasis??p.loadBasis)}})
+    const overloaded=session.muscles.filter(m=>recentMuscleSets(workouts,m,addDays(today,-6),yesterday)>=10)
+    if(overloaded.length){session.prescriptions=session.prescriptions.map(p=>exerciseById[p.exerciseId]?.primary.some(m=>overloaded.includes(m))?{...p,sets:1}:p);session.rationale.push(`Weekly volume cap protected: ${overloaded.join(', ')}`);explanations.push('Recent completed volume prevented unnecessary extra sets')}
   }
 
-  return {id:`plan-${input.nowIso}`,createdAt:input.nowIso,trigger:'rule_engine_v2',previousId:input.current.id,sessions,explanations:explanations.length?explanations:['No safety, recovery, scheduling, or progression change was needed']}
+  return explanations
 }
 
 function exerciseHistory(exerciseId:string,workouts:Workout[]){return workouts.filter(w=>w.state!=='in_progress').sort((a,b)=>a.localDate.localeCompare(b.localDate)).map(w=>({date:w.localDate,sets:workingSets(w.actualSets).filter(s=>s.exerciseId===exerciseId&&s.loadKg!==null)})).filter(x=>x.sets.length)}

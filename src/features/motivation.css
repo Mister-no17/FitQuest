@@ -1,0 +1,105 @@
+/* Season 2: weekly target, streaks, coach notes, last-time targets */
+.week-card { margin: 0 0 14px; padding: 15px; border-radius: 22px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(20,20,16,.04); }
+.week-card.tone-great { background: linear-gradient(135deg, var(--mint-soft), var(--surface) 70%); border-color: color-mix(in srgb, var(--mint) 25%, transparent); }
+.week-card.tone-push { background: linear-gradient(135deg, var(--purple-soft), var(--surface) 70%); }
+.week-card.tone-restart { background: linear-gradient(135deg, var(--coral-soft), var(--surface) 70%); }
+.week-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.week-head h2 { margin: 3px 0 0; font-size: 19px; font-weight: 700; }
+.week-head h2 b { font-size: 28px; color: var(--purple); font-weight: 800; }
+.tone-great .week-head h2 b { color: var(--mint); }
+.streak-badge { display: flex; align-items: center; gap: 5px; padding: 8px 11px; border-radius: 16px; background: var(--surface-2, #f1f0ec); color: var(--muted); flex: none; }
+.streak-badge b { font-family: "Manrope"; font-size: 22px; line-height: 1; color: var(--ink); }
+.streak-badge small { font-size: 8.5px; line-height: 1.1; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.streak-badge.hot { background: #fff0e2; color: #d9692c; }
+.streak-badge.hot b { color: #d9692c; }
+:root[data-theme="dark"] .streak-badge.hot { background: #3d2a1c; }
+.week-dots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 14px 0 10px; }
+.week-dots span { display: grid; justify-items: center; gap: 5px; }
+.week-dots small { font-size: 10px; font-weight: 700; color: var(--muted); }
+.week-dots i { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); border: 2px solid transparent; color: var(--muted); font-style: normal; }
+.week-dots .gym i { border: 2px dashed color-mix(in srgb, var(--purple) 45%, transparent); color: var(--purple); }
+.week-dots .trained i { background: var(--mint); color: white; border-color: var(--mint); }
+.week-dots .today small { color: var(--purple); }
+.week-dots .today i { box-shadow: 0 0 0 3px var(--purple-soft); }
+.week-message { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ink); font-weight: 600; }
+
+.rest-hero { margin-bottom: 14px; padding: 20px 18px; border-radius: 26px; background: linear-gradient(150deg, var(--mint-soft), var(--surface) 75%); border: 1px solid var(--line); display: grid; gap: 7px; }
+.rest-hero.moved { background: linear-gradient(150deg, #fff0e2, var(--surface) 75%); }
+:root[data-theme="dark"] .rest-hero.moved { background: linear-gradient(150deg, #3d2a1c, var(--surface) 75%); }
+.rest-hero h1 { margin: 0; font-size: 26px; line-height: 1.1; }
+.rest-hero p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.rest-hero p b { color: var(--ink); }
+.rest-hero button, .not-today button, .waist-log button, .reminder-card button { min-height: 46px; border-radius: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 7px; }
+.up-next { margin-top: 4px; padding: 11px 13px; border-radius: 15px; background: var(--surface); border: 1px solid var(--line); display: grid; gap: 2px; }
+.up-next small { font-size: 9px; letter-spacing: .12em; font-weight: 800; color: var(--muted); }
+.up-next b { font-size: 14px; }
+
+.not-today { margin: -4px 0 14px; display: grid; gap: 8px; }
+.not-today strong { font-size: 15px; }
+.not-today p { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+
+.key-lift { display: flex; gap: 11px; align-items: center; margin: 12px 0 0; padding: 13px; border-radius: 19px; background: var(--purple-soft); }
+.key-lift > div { display: grid; gap: 2px; min-width: 0; }
+.key-lift small { font-size: 9px; font-weight: 800; letter-spacing: .1em; color: var(--purple); text-transform: uppercase; }
+.key-lift b { font-size: 15px; }
+.key-lift span { font-size: 11px; color: var(--muted); }
+.key-lift .mini-icon.purple { background: var(--surface); color: var(--purple); }
+
+.reminder-card { display: flex; align-items: center; gap: 11px; margin: 0 0 16px; padding: 13px; border-radius: 19px; background: var(--blue-soft); }
+.reminder-card > div { display: grid; flex: 1; gap: 2px; }
+.reminder-card strong { font-size: 13px; }
+.reminder-card span, .reminder-card em { font-size: 10.5px; color: var(--muted); }
+.reminder-card em { color: var(--coral); font-style: normal; }
+.reminder-card button { border: 0; background: var(--blue); color: white; padding: 0 14px; min-height: 38px; font-size: 12px; }
+
+.coach-card { margin: 0 0 22px; padding: 15px; border-radius: 22px; background: var(--surface); border: 1px solid var(--line); }
+.coach-head { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.coach-head h2 { margin: 1px 0 0; font-size: 17px; }
+.coach-head .mini-icon.purple { background: var(--purple-soft); color: var(--purple); }
+.coach-note-row { padding: 10px 0 10px 12px; border-left: 3px solid var(--line); margin: 8px 0; display: grid; gap: 3px; }
+.coach-note-row b { font-size: 13px; }
+.coach-note-row span { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+.coach-note-row.win { border-color: var(--mint); }
+.coach-note-row.consistency { border-color: var(--coral); }
+.coach-note-row.food { border-color: var(--peach); }
+.coach-note-row.body, .coach-note-row.recovery { border-color: var(--blue); }
+.coach-note-row.strength { border-color: var(--purple); }
+.waist-log { display: flex; gap: 8px; align-items: end; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.waist-log label { flex: 1; display: grid; gap: 5px; font-size: 11px; font-weight: 700; color: var(--muted); }
+.waist-log input { height: 44px; border-radius: 13px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 0 12px; font-size: 15px; }
+.waist-log button { padding: 0 18px; min-height: 44px; }
+
+.map-line.two-weeks { margin: 18px 0 14px; }
+.map-line.two-weeks .map-node { width: 20px; height: 20px; font-size: 9px; }
+.map-line.two-weeks:before { top: 9px; }
+.map-node.rested { background: var(--mint-soft); color: var(--mint); }
+.map-node.missed { background: var(--coral-soft); color: var(--coral); }
+
+.last-time { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 10px 0 12px; border-radius: 18px; overflow: hidden; background: var(--line); border: 1px solid var(--line); }
+.last-time > div { background: var(--surface); padding: 11px 12px; display: grid; gap: 3px; align-content: start; }
+.last-time > div:last-child { background: var(--purple-soft); }
+.last-time.increase > div:last-child { background: var(--mint-soft); }
+.last-time.reduce > div:last-child, .last-time.stop > div:last-child { background: var(--coral-soft); }
+.last-time small { font-size: 9px; font-weight: 800; letter-spacing: .1em; color: var(--muted); }
+.last-time b { font-size: 14px; line-height: 1.3; }
+.last-time span { font-size: 10.5px; color: var(--muted); line-height: 1.4; }
+
+.up-next-card { margin-top: 14px; }
+.up-next-card h3 { margin: 6px 0 2px; }
+.train-instead { margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.move-card { margin: 14px 0; }
+.move-card p { margin: 4px 0 10px; }
+
+.gym-day-picker { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0 14px; }
+.gym-day-picker button { min-width: 50px; height: 42px; border-radius: 13px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-weight: 700; }
+.gym-day-picker button.selected { background: var(--purple); border-color: var(--purple); color: white; }
+.reminder-time { display: grid; gap: 6px; margin: 12px 0; font-weight: 700; font-size: 13px; }
+.reminder-time input { height: 44px; border-radius: 13px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 0 12px; }
+
+.insight-exports { display: grid; gap: 9px; margin: 4px 0 14px; }
+.insight-export { text-align: left; padding: 13px; border-radius: 17px; border: 1px solid var(--line); background: var(--purple-soft); color: var(--ink); display: grid; grid-template-columns: 30px 1fr; gap: 2px 10px; align-items: center; }
+.insight-export span { grid-row: span 2; font-size: 22px; }
+.insight-export b { font-size: 14px; }
+.insight-export small { font-size: 11px; color: var(--muted); line-height: 1.4; }
+.insight-export:disabled { opacity: .6; }
+.home-page .workout-hero { height: 360px; }
