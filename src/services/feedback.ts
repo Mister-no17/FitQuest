@@ -1,7 +1,11 @@
+import { tap } from './haptics'
+import { Capacitor } from '@capacitor/core'
+import { Haptics, NotificationType } from '@capacitor/haptics'
+
 let audioContext:AudioContext|null=null
 
 export function successFeedback(){
-  navigator.vibrate?.(35)
+  tap()
   try{
     audioContext??=new AudioContext()
     const oscillator=audioContext.createOscillator(),gain=audioContext.createGain(),now=audioContext.currentTime
@@ -11,4 +15,4 @@ export function successFeedback(){
   }catch{/* Haptic feedback is enough when audio is unavailable. */}
 }
 
-export function alertFeedback(){navigator.vibrate?.([70,45,70])}
+export function alertFeedback(){if(Capacitor.isNativePlatform())void Haptics.notification({type:NotificationType.Warning}).catch(()=>{});else navigator.vibrate?.([70,45,70])}

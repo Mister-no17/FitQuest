@@ -1,8 +1,8 @@
 import { addDays } from './dates'
 import { exerciseById } from './catalog'
 import { suggestLoad } from './engine'
-import { progressed, weekStart } from './program'
-import type { ActualSet, DayDecision, Workout } from './types'
+import { isGymDay, PROGRAM_START, progressed, weekStart, type ScheduleSettings } from './program'
+import type { ActualSet, CheckIn, DayDecision, MetricObservation, Profile, Workout } from './types'
 
 const daysBetween = (a:string, b:string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000)
 
@@ -96,8 +96,93 @@ export function todayTarget(exerciseId:string, workouts:Workout[], targetReps:nu
   const earned = advice.loadKg >= lastLoad && atTop.length > 0 && atTop.every(s => (s.reps ?? 0) >= targetReps && (s.rpe ?? 8) <= 8 && s.feedback !== 'form_broke' && s.feedback !== 'pain' && s.feedback !== 'hard')
   const step = exercise.availableLoadsKg?.slice().sort((a, b) => a - b).find(x => x > lastLoad)
   if (earned && step && advice.loadKg <= lastLoad) return { loadKg:step, reps:Math.max(6, targetReps - 2), headline:`${step} kg × ${Math.max(6, targetReps - 2)}`, detail:`You hit ${targetReps}+ reps on every set at ${lastLoad} kg last time. Time to go up. If you get fewer than ${Math.max(6, targetReps - 4)} reps, go back to ${lastLoad} kg.`, action:'increase' }
+  // A good set at a new, heavier weight is not a reason to go back down: hold it and add a rep.
+  const struggled = atTop.some(s => (s.rpe ?? 0) >= 9 || s.feedback === 'hard' || s.feedback === 'form_broke' || s.feedback === 'pain') || lastReps < targetReps - 4 || advice.evidence.some(e => e.includes('-day gap'))
+  if (advice.loadKg < lastLoad && !struggled) { const reps = Math.min(targetReps, lastReps + 1); return { loadKg:lastLoad, reps, headline:`${lastLoad} kg × ${reps}`, detail:`Same weight, one more rep than last time (${lastReps}). Once you hit ${targetReps} on every set, go up.`, action:'hold' } }
   if (advice.loadKg > lastLoad) return { loadKg:advice.loadKg, reps:Math.max(6, targetReps - 2), headline:`${advice.loadKg} kg × ${Math.max(6, targetReps - 2)}`, detail:`Up from ${lastLoad} kg. Start with fewer reps at the heavier weight.`, action:'increase' }
   if (advice.loadKg < lastLoad) return { loadKg:advice.loadKg, reps:targetReps, headline:`${advice.loadKg} kg × ${targetReps}`, detail:`Down from ${lastLoad} kg. ${advice.reason}`, action:'reduce' }
   const reps = lastReps >= targetReps ? targetReps : Math.min(targetReps, lastReps + 1)
   return { loadKg:advice.loadKg, reps, headline:`${advice.loadKg} kg × ${reps}`, detail:lastReps >= targetReps ? `Same weight. Make every rep cleaner; it goes up once it feels easy (RPE 7 or less).` : `Same weight, one more rep than last time (${lastReps}).`, action:'hold' }
+}
+
+export interface ExerciseSession { workoutId:string; date:string; sets:ActualSet[]; top:ActualSet }
+/** Every finished session that included this exercise, newest first. */
+export function exerciseHistory(exerciseId:string, workouts:Workout[], excludeWorkoutId?:string):ExerciseSession[] {
+  return workouts.filter(w => w.id !== excludeWorkoutId && w.state !== 'in_progress')
+    .sort((a, b) => b.localDate.localeCompare(a.localDate) || b.startedAt.localeCompare(a.startedAt))
+    .flatMap(w => {
+      const sets = w.actualSets.filter(s => s.exerciseId === exerciseId && working(s)).sort((a, b) => a.setIndex - b.setIndex)
+      if (!sets.length) return []
+      const top = [...sets].sort((a, b) => (b.loadKg ?? 0) - (a.loadKg ?? 0) || (b.reps ?? b.durationSec ?? 0) - (a.reps ?? a.durationSec ?? 0))[0]
+      return [{ workoutId:w.id, date:w.localDate, sets, top }]
+    })
+}
+
+/**
+ * "Never miss twice": if the last gym day you planned slipped by, or it's been a week, the next session is a comeback.
+ * In a 61,000-person gym megastudy (Milkman et al., Nature 2021) a small bonus for coming back after a miss was the best-performing nudge.
+ */
+export interface Comeback { missedDate:string|null; daysAway:number }
+export function comebackFor(date:string, schedule:ScheduleSettings, workouts:Workout[], decisions:DayDecision[]):Comeback|null {
+  const before = [...trainingDates(workouts, decisions)].filter(d => d < date).sort()
+  const last = before[before.length - 1]
+  if (!last) return null
+  const daysAway = daysBetween(last, date)
+  for (let d = addDays(date, -1); d > last && d >= PROGRAM_START; d = addDays(d, -1)) {
+    if (isGymDay(d, schedule) && !decisions.some(x => x.localDate === d && x.kind !== 'missed')) return { missedDate:d, daysAway }
+  }
+  return daysAway >= 7 ? { missedDate:null, daysAway } : null
+}
+
+/**
+ * People reliably underestimate how good they'll feel after exercise (Ruby et al., Health Psychology 2011).
+ * Compare energy at check-in with how you felt after each workout, so you can see your own proof.
+ */
+export interface FeelRecord { count:number; better:number; avgBefore:number|null; avgAfter:number|null }
+export function feelRecord(workouts:Workout[], checkIns:CheckIn[]):FeelRecord {
+  const pairs = workouts.filter(w => typeof w.feelAfter === 'number').map(w => ({ before:checkIns.find(c => c.localDate === w.localDate)?.energy ?? null, after:w.feelAfter! })).filter((p):p is { before:number; after:number } => p.before !== null)
+  const avg = (xs:number[]) => xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * 10) / 10 : null
+  return { count:pairs.length, better:pairs.filter(p => p.after > p.before).length, avgBefore:avg(pairs.map(p => p.before)), avgAfter:avg(pairs.map(p => p.after)) }
+}
+
+/** Records broken in a workout compared with everything before it. */
+export interface PersonalRecord { exerciseId:string; kind:'weight'|'reps'; text:string }
+export function personalRecords(workout:Workout, workouts:Workout[]):PersonalRecord[] {
+  const earlier = workouts.filter(w => w.id !== workout.id && (w.localDate < workout.localDate || (w.localDate === workout.localDate && w.startedAt < workout.startedAt)))
+  const ids = [...new Set(workout.actualSets.filter(working).map(s => s.exerciseId))]
+  return ids.flatMap((id):PersonalRecord[] => {
+    const now = workout.actualSets.filter(s => s.exerciseId === id && working(s)), prev = earlier.flatMap(w => w.actualSets.filter(s => s.exerciseId === id && working(s)))
+    if (!prev.length) return []
+    const name = exerciseById[id]?.name ?? id, score = (s:ActualSet) => s.reps ?? s.durationSec ?? 0
+    const loaded = now.filter(s => s.loadKg !== null && s.loadKg > 0)
+    if (loaded.length) {
+      const top = [...loaded].sort((a, b) => b.loadKg! - a.loadKg! || score(b) - score(a))[0], prevMax = Math.max(0, ...prev.map(s => s.loadKg ?? 0))
+      if (top.loadKg! > prevMax && score(top) > 0) return [{ exerciseId:id, kind:'weight' as const, text:`${name}: ${formatSet(top)} — heaviest ever${prevMax ? ` (was ${prevMax} kg)` : ''}` }]
+      const repPr = loaded.map(s => ({ s, best:Math.max(0, ...prev.filter(p => (p.loadKg ?? 0) >= s.loadKg!).map(score)) })).filter(x => score(x.s) > x.best && x.best > 0).sort((a, b) => b.s.loadKg! - a.s.loadKg!)[0]
+      return repPr ? [{ exerciseId:id, kind:'reps' as const, text:`${name}: ${formatSet(repPr.s)} — most reps ever at this weight (was ${repPr.best})` }] : []
+    }
+    const best = Math.max(...now.map(score)), prevBest = Math.max(0, ...prev.map(score))
+    const unit = now.some(s => s.durationSec && !s.reps) ? 's' : ' reps'
+    return best > prevBest && prevBest > 0 ? [{ exerciseId:id, kind:'reps' as const, text:`${name}: ${best}${unit} — your best yet (was ${prevBest}${unit})` }] : []
+  })
+}
+
+/** Total weight moved in working sets. Dumbbell loads are per hand, so they count twice. */
+export const workoutVolume = (workout:Workout) => Math.round(workout.actualSets.filter(working).reduce((n, s) => n + (s.loadKg ?? 0) * (s.reps ?? 0) * (s.loadBasis === 'each' ? 2 : 1), 0))
+
+/**
+ * Belly-fat goal: keep your waist under half your height (NICE guideline NG246, 2022).
+ * Waist is the best everyday sign of belly fat, which the scale can hide.
+ */
+export interface WaistGoal { current:number|null; currentDate:string|null; first:number|null; target:number; ratio:number|null; band:'healthy'|'increased'|'high'|null; change28:number|null; progress:number|null }
+export function waistGoal(profile:Pick<Profile,'heightCm'|'waistCm'>, metrics:MetricObservation[], today:string):WaistGoal {
+  const waists = metrics.filter(m => m.type === 'waist' && m.localDate <= today).sort((a, b) => a.localDate.localeCompare(b.localDate) || a.createdAt.localeCompare(b.createdAt))
+  const latest = waists[waists.length - 1], first = waists[0]?.value ?? profile.waistCm ?? null, current = latest?.value ?? profile.waistCm ?? null
+  const target = Math.floor(profile.heightCm * 0.5 * 10) / 10
+  const ratio = current === null ? null : Math.round(current / profile.heightCm * 100) / 100
+  const band = ratio === null ? null : ratio < 0.5 ? 'healthy' : ratio < 0.6 ? 'increased' : 'high'
+  const month = waists.filter(m => m.localDate <= addDays(today, -28)).pop()
+  const change28 = current !== null && month ? Math.round((current - month.value) * 10) / 10 : null
+  const progress = current === null || first === null ? null : first <= target ? 1 : Math.max(0, Math.min(1, (first - current) / (first - target)))
+  return { current, currentDate:latest?.localDate ?? null, first, target, ratio, band, change28, progress }
 }

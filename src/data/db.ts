@@ -83,8 +83,8 @@ export async function recordRecoveryCompletion(localDate:string,key:string,reaso
   return granted
 }
 
-export async function awardXP(localDate:string,key:string,amount:number,reason:string,store:FitQuestDB=db){
-  const dayEvents=await store.xpEvents.where('localDate').equals(localDate).toArray(); const used=dayEvents.reduce((n,e)=>n+e.amount,0); const grant=Math.max(0,Math.min(amount,100-used));
+export async function awardXP(localDate:string,key:string,amount:number,reason:string,store:FitQuestDB=db,dailyCap=100){
+  const dayEvents=await store.xpEvents.where('localDate').equals(localDate).toArray(); const used=dayEvents.reduce((n,e)=>n+e.amount,0); const grant=Math.max(0,Math.min(amount,dailyCap-used));
   if(!grant) return 0
   try{await store.xpEvents.add({id:crypto.randomUUID(),localDate,key:`${localDate}:${key}`,amount:grant,reason});return grant}catch{return 0}
 }

@@ -1,6 +1,6 @@
 import { addDays } from './dates'
 import { exerciseById } from './catalog'
-import type { AppSettings, DayDecision, Muscle, PlannedSession, PlanVersion, Prescription, Workout } from './types'
+import type { AppSettings, DayDecision, Muscle, PlannedSession, PlanVersion, Prescription, WeekPlan, Workout } from './types'
 
 /**
  * Season 2: a flexible queue of workouts instead of a fixed calendar.
@@ -11,11 +11,12 @@ export const DEFAULT_GYM_DAYS = [2, 4, 6] // Tue, Thu, Sat
 export const DEFAULT_WEEKLY_TARGET = 3
 const HORIZON_DAYS = 42
 
-export interface ScheduleSettings { gymDays:number[]; extraGymDates:string[]; weeklyTarget:number }
+export interface ScheduleSettings { gymDays:number[]; extraGymDates:string[]; weeklyTarget:number; weekPlans?:Record<string,WeekPlan> }
 export const scheduleFrom = (settings?:Partial<AppSettings>|null):ScheduleSettings => ({
   gymDays: settings?.gymDays?.length ? [...settings.gymDays] : [...DEFAULT_GYM_DAYS],
   extraGymDates: [...(settings?.extraGymDates ?? [])],
   weeklyTarget: settings?.weeklyTarget ?? DEFAULT_WEEKLY_TARGET,
+  weekPlans: { ...(settings?.weekPlans ?? {}) },
 })
 
 interface TemplateItem { id:string; sets:number; role?:'anchor'|'rotation'; why:string }
@@ -79,7 +80,23 @@ const decisionSession = (date:string, decision:DayDecision):PlannedSession => ({
   rationale:[decision.kind === 'deferred' ? 'Moving a workout never skips it: the queue keeps it next in line.' : 'The workout queue has not moved.'],
 })
 
-export const isGymDay = (date:string, schedule:ScheduleSettings) => schedule.gymDays.includes(weekday(date)) || schedule.extraGymDates.includes(date)
+/** A gym day is an extra date you added, a day in the week you planned, or (for unplanned weeks) one of your usual gym days. */
+export const isGymDay = (date:string, schedule:ScheduleSettings) => {
+  if (schedule.extraGymDates.includes(date)) return true
+  const plan = schedule.weekPlans?.[weekStart(date)]
+  if (plan && date >= plan.from) return plan.sessions.some(s => s.date === date)
+  return schedule.gymDays.includes(weekday(date))
+}
+/** The time you planned to train on a date, if you planned that week. */
+export const plannedTime = (date:string, schedule:ScheduleSettings) => schedule.weekPlans?.[weekStart(date)]?.sessions.find(s => s.date === date)?.time ?? null
+/** On Sunday you plan next week; on any other day, the current week. */
+export const planningWeek = (today:string) => weekday(today) === 0 ? addDays(today, 1) : weekStart(today)
+/** The usual gym days left in a week, starting from a date. */
+export function usualDaysFrom(from:string, schedule:ScheduleSettings) {
+  const end = addDays(weekStart(from), 6), dates:string[] = []
+  for (let d = from; d <= end; d = addDays(d, 1)) if (schedule.gymDays.includes(weekday(d))) dates.push(d)
+  return dates
+}
 
 export interface ProgramInput { today:string; schedule:ScheduleSettings; workouts:Workout[]; decisions:DayDecision[] }
 
